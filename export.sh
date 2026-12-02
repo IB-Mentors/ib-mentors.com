@@ -215,6 +215,10 @@ python3 scripts/inject-adsense.py
 #      Vercel previews and local servers never report as the live site.
 python3 scripts/inject-cf-beacon.py
 
+# 4c3. Inject the Microsoft Clarity tag (project zmkb6g5ftn) into every mirrored page.
+#      Hostname-gated like the beacon above; the Fifth Room Desk reads the project daily.
+python3 scripts/inject-clarity.py
+
 # 5. Remove Framer's exported branding badge from every mirrored page.
 find . "${PRUNE[@]}" -name '*.html' -exec python3 scripts/remove-framer-badge.py {} +
 
