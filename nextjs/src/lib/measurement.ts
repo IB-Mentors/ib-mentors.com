@@ -7,7 +7,7 @@
    - AdSense ca-pub-8631844190242419 in <head> on every page (inject-adsense.py). Not a
      measurement tag and not host-gated: the AdSense reviewer reads raw HTML.                -> ADSENSE_CLIENT
    - Cloudflare Web Analytics beacon, production hosts only (inject-cf-beacon.py).          -> CF_WEB_ANALYTICS_TOKEN
-   - No Clarity, no PostHog, no Meta pixel.
+   - Clarity zmkb6g5ftn (added 2 Dec 2026). No PostHog, no Meta pixel.
 
    - Paid is decided by the click ID the ad platform appends (gclid, fbclid...), never by
      what utm_medium claims. A first-party copy of the click ID (ms_attr_v1) rides on every
@@ -36,8 +36,9 @@ export const GA4_MEASUREMENT_ID = "G-13MKYG4YL9";
 const GOOGLE_ADS_TAG_ID = "";
 const ADS_CONVERSION_LABELS: Record<string, string> = {};
 
-/* Microsoft Clarity: none for this site. */
-const CLARITY_PROJECT_ID = "";
+/* Microsoft Clarity project "IB Mentors" (Kelin Studio Clarity login). Loads after the page load event on MEASURED_HOSTS only;
+   this site carries no consent banner for its other tags, so Clarity follows the same rule. The Fifth Room Desk reads it daily. */
+const CLARITY_PROJECT_ID = "zmkb6g5ftn";
 
 /* Cloudflare Web Analytics site "ib-mentors.com", Kelin Studio Cloudflare account. The DNS
    record is grey-cloud to Vercel, so Cloudflare cannot inject the beacon itself. */
