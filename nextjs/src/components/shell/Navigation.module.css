@@ -11,11 +11,21 @@
   height: min-content;
   padding: 20px 0 0;
   display: flex;
-  position: absolute;
+  position: fixed;
   top: 0;
   left: 50%;
   overflow: hidden;
   transform: translate(-50%);
+  transition: transform 250ms ease;
+}
+/* Smart header: Navigation.tsx sets data-hidden while scrolling down. */
+.header[data-hidden="true"] {
+  transform: translate(-50%, -120%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .header {
+    transition: none;
+  }
 }
 @media (max-width: 1379.98px) {
   .header {
@@ -186,7 +196,7 @@
 
 /* "All Page" Desktop V1 (framer-eM0QU) */
 .floatLayer {
-  position: absolute;
+  position: fixed;
   top: 0;
   left: 0;
   width: 0;

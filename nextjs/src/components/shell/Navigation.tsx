@@ -105,9 +105,10 @@ function DesktopNav() {
   const measure = useCallback(() => {
     const r = trig.current?.getBoundingClientRect();
     if (!r) return;
-    const left = r.left + window.scrollX + r.width / 2 + 43.625037235731725 - 275;
-    const top = r.bottom + window.scrollY + 40.999985662754625;
-    setPos({ left, top, tx: r.left + window.scrollX, tw: r.width, ty: r.top + window.scrollY });
+    // Viewport coordinates: the float layer is position:fixed so the panel stays with the fixed header.
+    const left = r.left + r.width / 2 + 43.625037235731725 - 275;
+    const top = r.bottom + 40.999985662754625;
+    setPos({ left, top, tx: r.left, tw: r.width, ty: r.top });
   }, []);
   const show = useCallback(() => {
     window.clearTimeout(timer.current);
@@ -315,9 +316,72 @@ function MobileNav({ kind }: { kind: "tablet" | "phone" }) {
   );
 }
 
+/**
+ * Smart header (all breakpoints): shown within 80px of the top, hidden after scrolling down more than 8px,
+ * shown again after scrolling up more than 8px. It stays while a menu or the pages panel is open, the pointer
+ * is over it, or keyboard focus is inside it.
+ */
+function useSmartHeader(ref: React.RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const NEAR_TOP = 80;
+    const DELTA = 8;
+    let last = window.scrollY;
+    let anchor = last;
+    let dir = 0;
+    let frame = 0;
+    let hidden = false;
+    const set = (v: boolean) => {
+      if (v === hidden) return;
+      hidden = v;
+      el.dataset.hidden = v ? "true" : "false";
+    };
+    const update = () => {
+      frame = 0;
+      const y = window.scrollY;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      if (y < 0 || y > max) return;
+      const busy =
+        !!el.querySelector('[aria-expanded="true"]') ||
+        !!document.querySelector('[data-framer-name="Desktop V1"]') ||
+        el.contains(document.activeElement) ||
+        el.matches(":hover");
+      if (busy || y <= NEAR_TOP) {
+        set(false);
+        last = y;
+        anchor = y;
+        return;
+      }
+      const d = y > last ? 1 : y < last ? -1 : 0;
+      if (d !== 0 && d !== dir) {
+        dir = d;
+        anchor = last;
+      }
+      if (dir === 1 && y - anchor > DELTA) set(true);
+      else if (dir === -1 && anchor - y > DELTA) set(false);
+      last = y;
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    const onFocusIn = () => set(false);
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    el.addEventListener("focusin", onFocusIn);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      el.removeEventListener("focusin", onFocusIn);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [ref]);
+}
+
 export function Navigation() {
+  const ref = useRef<HTMLElement>(null);
+  useSmartHeader(ref);
   return (
-    <header className={s.header} data-section="Header " data-framer-name="Header ">
+    <header ref={ref} className={s.header} data-section="Header " data-framer-name="Header ">
       <div className="hide-tablet hide-phone" style={{ display: "contents" }}>
         <div className={s.container} data-framer-name="Navigation">
           <DesktopNav />
