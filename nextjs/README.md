@@ -30,10 +30,29 @@ npm run build        # NEXT_DIST_DIR=.next-build npm run build to build beside a
 | `src/lib/leads.ts` | Lead validation helpers and delivery (Resend and/or webhook) |
 | `src/app/{tokens,presets,fonts}.css`, `public/framer/`, `public/fonts/` | Framer colour tokens (by token id), text presets as `.p-<id>`, self-hosted fonts, every image (`python3 qa/gen.py`) |
 | `public/{ads.txt,llms.txt,SocialPreview.png}` | Copied byte for byte from the mirror |
+| `public/og/*.jpg`, `src/lib/og-manifest.ts`, `qa/gen-og.py`, `qa/og-photos.json` | Link-preview cards for every page and blog post (see "Link previews") |
 | `vercel.json` | Pins the framework to Next.js, `trailingSlash: false`, www to apex 308 (same as the repo-root one) |
 
 Breakpoints are this Framer project's own: desktop `>= 1380px`, tablet `768..1379.98px`, phone `<= 767.98px`.
 `docs/BUILD-BRIEF.md` is the brief the pages were built to.
+
+## Link previews
+
+`/` keeps the landing card (`public/SocialPreview.png`). Every other route has its own 1200x630 JPEG in `public/og/`, in the
+shared Kelin library layout: page card (logo, the page's short title, description, URL) for `/blogs`, `/courses`,
+`/courses/<slug>`, `/faq`, `/contact`, `/teams`, `/teams/<slug>`, `/become-mentor`; blog card (the post's photo full bleed,
+white logo) for `/blogs/<slug>`. `src/lib/meta.ts` picks `/og/<route with "/" as "-">.jpg` when the key is in
+`src/lib/og-manifest.ts`, else `/og/default.jpg` (a page card, never the landing card).
+
+One command after changing a title or description, or adding a page or post, from this folder:
+
+```bash
+python3 qa/gen-og.py          # all cards; "pages" or "blogs" redoes just that family
+```
+
+It imports the library's `og_page.py` and `og_blog.py` (`~/Images/Logos/_tools`, override with `LOGOS_DIR`) and local Chrome,
+so it runs on the laptop (image rendering only) and the JPEGs are committed. A new blog post needs one line in
+`qa/og-photos.json` (its own cover if that is a photo, otherwise a real photo already on the site; never an illustration).
 
 ## Measurement
 
