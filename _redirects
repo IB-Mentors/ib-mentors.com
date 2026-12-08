@@ -1,0 +1,2 @@
+/api/mcp    https://ibmentors-mcp-api.netlify.app/api/mcp    200!
+/api/mcp/*  https://ibmentors-mcp-api.netlify.app/api/mcp/:splat  200!
