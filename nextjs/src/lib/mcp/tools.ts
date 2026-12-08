@@ -140,7 +140,7 @@ export const TOOLS: Tool[] = [
           information: c.info.map(([label, value]) => ({ label, value })),
           includes: c.overview,
           summary: c.overviewDescription,
-          details: c.content.map(plain),
+          details: c.content.map(plain).filter(Boolean),
           url: courseUrl(c.slug),
         },
       };
