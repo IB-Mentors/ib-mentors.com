@@ -114,6 +114,12 @@ real lead email. Test with Playwright `page.route("**/api/contact", ...)`, or a 
 
 With neither delivery pair set, `/api/contact` answers 503 (checked locally with a real POST).
 
+The MCP server at `/api/mcp` (read-only except one tool) has `send_enquiry`, which sends the same kind of lead as the
+contact form through the same `deliverLead()` (so the same env vars, nothing new). The lead is marked "AI agent via MCP":
+a `source` row in the email, the subject ends with （AI agent via MCP）, and `source` in the webhook JSON. It needs a name,
+a valid email, a message of 10 to 2000 characters and `user_confirmed: true`, allows at most 2 links, and is limited to
+5 sends an hour per IP (in memory, per instance; refused calls do not count). No honeypot or bot token is involved.
+
 ## Parity checks
 
 Reference material is regenerated locally (git-ignored):
