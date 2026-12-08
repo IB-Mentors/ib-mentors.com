@@ -1,3 +1,9 @@
+<!-- ez-banner:start -->
+<p align="center">
+  <a href="https://ib-mentors.com"><img src=".github/assets/banner.png" alt="Ib Mentors.com, by IB Mentors" width="100%"></a>
+</p>
+<!-- ez-banner:end -->
+
 # ib-mentors.com — static Framer mirror
 
 Source of truth: <https://amusing-environment-470649.framer.app> (published Framer site)
@@ -241,3 +247,20 @@ details).
 - Several blog posts contain corrupted Japanese characters from whatever
   produced the copy (e.g. 完異, 構徫, 2种類, 合正する, 想45点, 〖5月). Derived
   descriptions inherit them, because they are what the page says.
+
+<!-- ez-footer:start -->
+---
+
+<p align="center">
+  <a href="https://ib-mentors.com"><img src=".github/assets/footer.png" alt="IB Mentors" width="100%"></a>
+</p>
+
+<p align="center">
+  <a href="https://ib-mentors.com">Website</a> &nbsp;&middot;&nbsp;
+  <a href="https://github.com/IB-Mentors">GitHub</a>
+</p>
+
+<p align="center">
+  <sub>Built by <a href="https://ib-mentors.com">IB Mentors</a>.</sub>
+</p>
+<!-- ez-footer:end -->
