@@ -1,17 +1,25 @@
-// The read-only tools. Everything they return comes from the same content files the pages render (public pages only).
-// The site is in Japanese, so the content is too; the tool names, descriptions and field names are English.
+// The tools: seven read-only ones, plus send_enquiry. The read-only tools return what the same content files the pages
+// render hold (public pages only). The site is in Japanese, so the content is too; the tool names, descriptions and
+// field names are English.
 import { FAQ_GROUPS } from "@/components/faq/faqData";
 import { BLOG_POSTS } from "@/content/blogs";
 import { COURSES } from "@/content/courses";
 import { MENTORS } from "@/content/teams";
+import { deliverLead, isEmail } from "@/lib/leads";
 import { BRAND, BRAND_EN, EMAIL_INFO, EMAIL_SUPPORT, LINE_URL, SITE_URL } from "@/lib/site";
+import { allow } from "./ratelimit";
 
 type Args = Record<string, unknown>;
 type Schema = { type: "object"; properties: Record<string, unknown>; required?: string[]; additionalProperties: false };
 
 class UserError extends Error {}
 
-const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+type Annotations = { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean };
+const READ_ONLY: Annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const SENDS_ENQUIRY: Annotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true };
+
+/** What a tool call knows about the request that carried it. */
+export type CallContext = { ip: string };
 
 const text = (args: Args, key: string) => (typeof args[key] === "string" ? (args[key] as string).trim().toLowerCase().slice(0, 200) : "");
 const schema = (properties: Record<string, unknown> = {}, required?: string[]): Schema => ({
@@ -81,16 +89,87 @@ const overview = () => ({
   pages: { courses: abs("/courses"), mentors: abs("/teams"), blog: abs("/blogs"), faq: abs("/faq"), contact: abs("/contact"), become_a_mentor: abs("/become-mentor") },
 });
 
-type Tool = { name: string; title: string; description: string; inputSchema: Schema; annotations: typeof READ_ONLY; run: (args: Args) => Record<string, unknown> };
+type Tool = {
+  name: string;
+  title: string;
+  description: string;
+  inputSchema: Schema;
+  annotations: Annotations;
+  run: (args: Args, ctx: CallContext) => Record<string, unknown> | Promise<Record<string, unknown>>;
+};
 
-const tool = (name: string, title: string, description: string, inputSchema: Schema, run: Tool["run"]): Tool => ({
+const tool = (name: string, title: string, description: string, inputSchema: Schema, run: Tool["run"], annotations: Annotations = READ_ONLY): Tool => ({
   name,
   title,
   description,
   inputSchema,
-  annotations: READ_ONLY,
+  annotations,
   run,
 });
+
+// send_enquiry. Delivery is the contact form's own: deliverLead() in lib/leads.ts, which /api/contact also calls
+// (Resend email to LEADS_TO, and the optional leads webhook). The form route has no bot token, so nothing is skipped.
+const ENQUIRY_LIMIT = 5;
+const ENQUIRY_WINDOW_MS = 3_600_000;
+const LIMITS = { name: 100, email: 254, company: 120, phone: 40, message: 2000 };
+const SOURCE = "AI agent via MCP";
+
+/** Text with HTML tags and control characters removed. Newlines are kept only when asked for. */
+function sanitise(value: unknown, multiline: boolean): string {
+  if (typeof value !== "string") return "";
+  const noTags = value.replace(/<!--[\s\S]*?-->/g, " ").replace(/<\/?[a-z][^>]*>/gi, " ");
+  let out = "";
+  for (const ch of noTags) {
+    const c = ch.codePointAt(0)!;
+    if (c === 10 || c === 13) out += multiline ? "\n" : " ";
+    else if (c === 9) out += " ";
+    else if (c < 32 || (c >= 127 && c <= 159) || (c >= 0x200b && c <= 0x200f) || (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069) || c === 0xfeff) out += "";
+    else out += ch;
+  }
+  return multiline
+    ? out.replace(/\n{3,}/g, "\n\n").split("\n").map((l) => l.replace(/[ ]{2,}/g, " ").trim()).join("\n").trim()
+    : out.replace(/\s{2,}/g, " ").trim();
+}
+
+function limited(args: Args, key: keyof typeof LIMITS, label: string, required: boolean, multiline = false): string {
+  const raw = args[key];
+  if (raw !== undefined && raw !== null && typeof raw !== "string") throw new UserError(`${label} must be text.`);
+  const value = sanitise(raw, multiline);
+  if (!value && required) throw new UserError(`${label} is required.`);
+  if (value.length > LIMITS[key]) throw new UserError(`${label} is too long (at most ${LIMITS[key]} characters). Shorten it and ask the user to confirm the new text.`);
+  return value;
+}
+
+const LINKS = /(?:https?:\/\/|www\.)\S+/gi;
+
+async function sendEnquiry(args: Args, ctx: CallContext): Promise<Record<string, unknown>> {
+  if (args.user_confirmed !== true) {
+    throw new UserError("Not sent. Show the user the exact message, ask whether to send it, and call again with user_confirmed true only after they agree.");
+  }
+  const name = limited(args, "name", "name", true);
+  const email = limited(args, "email", "email", true);
+  if (!isEmail(email)) throw new UserError("Not sent. The email address is not valid. Ask the user for their own address.");
+  const phone = limited(args, "phone", "phone", false);
+  const company = limited(args, "company", "company", false);
+  const message = limited(args, "message", "message", true, true);
+  if (message.length < 10) throw new UserError("Not sent. The message must be at least 10 characters.");
+  const links = message.match(LINKS) ?? [];
+  if (links.length > 2) throw new UserError("Not sent. A message can contain at most 2 links.");
+  if (!message.replace(LINKS, "").replace(/[\s\p{P}\p{S}]/gu, "")) throw new UserError("Not sent. The message must say more than a link.");
+
+  // Counted only once the call is valid, so refused calls are free.
+  if (!allow(`mcp-enquiry:${ctx.ip}`, ENQUIRY_LIMIT, ENQUIRY_WINDOW_MS)) {
+    throw new UserError(`Not sent. Too many enquiries from this connection. Try again in an hour, or use LINE ${LINE_URL} or email ${EMAIL_SUPPORT}.`);
+  }
+
+  const fields: Record<string, string> = { Name: name, Email: email };
+  if (phone) fields["Phone number"] = phone;
+  if (company) fields.Company = company;
+  fields.Message = message;
+  const r = await deliverLead({ form: "contact", page: "/api/mcp", fields, source: SOURCE, userAgent: "MCP send_enquiry" });
+  if (!r.ok) throw new UserError(`Not sent: the enquiry could not be delivered. Tell the user, and point them to LINE ${LINE_URL}, ${SITE_URL}/contact or ${EMAIL_SUPPORT}.`);
+  return { sent: true, message: "Your enquiry has been sent to the IB Mentors team. Japanese-speaking staff read it and reply by email, normally within 24 hours." };
+}
 
 export const TOOLS: Tool[] = [
   tool(
@@ -249,18 +328,45 @@ export const TOOLS: Tool[] = [
       become_a_mentor: abs("/become-mentor"),
     }),
   ),
+  tool(
+    "send_enquiry",
+    "Send an enquiry",
+    "Send an enquiry to the IB Mentors team, for example a question about a course or a request for a free consultation. " +
+      "The enquiry is read by Japanese-speaking staff, who reply to the email address given. Write the message in Japanese or English, in the language the user writes in. " +
+      "Before calling: ask the user for their name, their email address and what they want to ask, show them the exact message, and get a clear yes. " +
+      "Then call once. Never invent or guess contact details, never send for testing, and never call this on your own. " +
+      "Set user_confirmed to true only after the user has agreed. Returns whether it was sent.",
+    schema(
+      {
+        name: { type: "string", minLength: 1, maxLength: LIMITS.name, description: "The user's own name." },
+        email: { type: "string", format: "email", maxLength: LIMITS.email, description: "The user's own email address, where the team will reply. Ask for it, never guess." },
+        message: { type: "string", minLength: 10, maxLength: LIMITS.message, description: "The enquiry, 10 to 2000 characters, in Japanese or English as the user writes. At most 2 links." },
+        phone: { type: "string", maxLength: LIMITS.phone, description: "Optional phone number." },
+        company: { type: "string", maxLength: LIMITS.company, description: "Optional school or company." },
+        user_confirmed: { type: "boolean", description: "Set true only after the user has seen the exact text and agreed to send it. Never call this on your own." },
+      },
+      ["name", "email", "message", "user_confirmed"],
+    ),
+    sendEnquiry,
+    SENDS_ENQUIRY,
+  ),
 ];
 
 export type ToolResult = { content: { type: "text"; text: string }[]; structuredContent?: Record<string, unknown>; isError?: boolean };
 
-export function callTool(name: string, args: Args): ToolResult {
+export async function callTool(name: string, args: Args, ctx: CallContext): Promise<ToolResult> {
   const found = TOOLS.find((t) => t.name === name);
   try {
     if (!found) throw new UserError(`Unknown tool: ${name}`);
-    const result = found.run(args);
+    const result = await found.run(args, ctx);
     return { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
   } catch (error) {
     const message = error instanceof UserError ? error.message : `Something went wrong. Email ${EMAIL_SUPPORT}.`;
+    // send_enquiry always answers {sent, message}, also when it did not send.
+    if (name === "send_enquiry") {
+      const result = { sent: false, message };
+      return { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result, isError: true };
+    }
     return { content: [{ type: "text", text: message }], isError: true };
   }
 }

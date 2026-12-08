@@ -12,6 +12,8 @@ export type Lead = {
   attribution?: Record<string, string>;
   referrer?: string;
   userAgent?: string;
+  /** Set only for leads that did not come from the site's own forms, e.g. "AI agent via MCP". */
+  source?: string;
 };
 
 const MAX = 5000;
@@ -67,6 +69,7 @@ export async function deliverLead(lead: Lead): Promise<{ ok: boolean; status: nu
   if (key && to) {
     const rows: [string, string][] = Object.entries(lead.fields);
     rows.push(["page", lead.page]);
+    if (lead.source) rows.push(["source", lead.source]);
     if (lead.attribution && Object.keys(lead.attribution).length) {
       rows.push(["ad click", Object.entries(lead.attribution).map(([k, v]) => `${k}=${v}`).join(", ")]);
     }
@@ -78,7 +81,7 @@ export async function deliverLead(lead: Lead): Promise<{ ok: boolean; status: nu
         from: process.env.LEADS_FROM || "IBメンター website <website@mail.kelin.studio>",
         to: to.split(",").map((s) => s.trim()),
         reply_to: lead.fields.Email && isEmail(lead.fields.Email) ? lead.fields.Email : undefined,
-        subject: `${SUBJECT[lead.form]}: ${who}`,
+        subject: `${SUBJECT[lead.form]}${lead.source ? `（${lead.source}）` : ""}: ${who}`,
         html: `<table cellpadding="6">${rows.map(([k, v]) => `<tr><td><b>${escape(k)}</b></td><td>${escape(v).replace(/\n/g, "<br>")}</td></tr>`).join("")}</table>`,
       }),
       signal: AbortSignal.timeout(15000),
